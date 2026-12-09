@@ -201,13 +201,21 @@ class SolaxAdapter:
                 out += [_sel(e.select_main, "Disabled"), _sel(e.select_modbus, "Disabled"),
                         _press(e.apply), _press(e.trigger)]
             self.last_main, self.last_modbus = "Disabled", "Disabled"
+            # SolaX Modbus 2026.12.01+: v „Enabled No Discharge“ se Push Power přičítá k vypočtenému výkonu
+            # jako bias (a doplněk do ní zapisuje i vypočtený výkon) → mimo Grid Control musí být 0, jinak
+            # by baterie při „šetřit“ nabíjela / vybíjela podle staré hodnoty. Starším verzím nula nevadí.
+            zero_push = not grid8 and abs(self._num_state(get_state, e.push8, 0.0)) >= 1
             if not self.mode8_active or changed or watchdog:
                 out += [_sel(e.select_mode8, submode)]
                 if grid8:
                     out += [_num(e.push8, push)]
                     self.last_push, self.last_slot = push, slot
+                elif zero_push:
+                    out += [_num(e.push8, 0)]
                 out += [_num(e.duration_mode8, MODE8_DURATION_S), _num(e.autorepeat, MODE8_AUTOREPEAT_S),
                         _press(e.trigger_mode8)]
+            elif zero_push:
+                out += [_num(e.push8, 0)]
             if not grid8:
                 self.last_push = None
             self.mode8_active, self.mode8_submode = True, submode
