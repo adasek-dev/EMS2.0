@@ -104,10 +104,10 @@ class EmsApi:
         return await self._req("GET", self._site("/accounting"), params={"group": "day"})
 
     async def billing(self) -> dict:
-        return await self._req("GET", f"/api/v1/sites/{self.site_id}/billing")
+        return await self._req("GET", self._site("/billing"))
 
     async def pnd(self) -> dict:
-        return await self._req("GET", f"/api/v1/sites/{self.site_id}/pnd")
+        return await self._req("GET", self._site("/pnd"))
 
     async def load_history(self, body: dict) -> dict:
         return await self._req("POST", self._site("/load_history"), json=body)
