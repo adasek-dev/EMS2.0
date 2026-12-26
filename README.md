@@ -170,6 +170,29 @@ Služby: `ems2.set_tariff`, `ems2.replan`. Všech 66 entit je popsaných v port�
 </details>
 
 <details>
+<summary><b>Hotový dashboard pro Home Assistant</b></summary>
+
+Přehled, plán, spotřebiče, měření a nastavení na jednom ovládacím panelu. Používá jen entity a karty této integrace,
+nic dalšího se neinstaluje. Integrace ho sama nezakládá, vloží se jednou ručně:
+
+1. Otevřete soubor [`ems2-dashboard.yaml`](https://github.com/adasek-dev/EMS2.0/blob/main/dashboard/ems2-dashboard.yaml)
+   a zkopírujte celý jeho obsah (na GitHubu tlačítko *Copy raw file*).
+2. V HA *Nastavení → Ovládací panely → Přidat ovládací panel → Nový ovládací panel od začátku*, zadejte název
+   (např. *EMS 2.0*) a vytvořte ho.
+3. Nový panel otevřete, klepněte na tužku vpravo nahoře a pak *⋮ → Editor kódu*.
+4. Smažte, co v editoru je, vložte zkopírovaný obsah a dejte *Uložit*.
+
+Dobré vědět:
+
+- Co dům nemá (HDO, bojler, topení, elektroměr ČEZ, články baterie), se samo skryje.
+- Elektroměr ČEZ a odhad vyúčtování potřebují integraci aspoň 2.0.44.
+- Nová verze dashboardu se sama nestáhne. Vložte ji stejně znovu; vlastní úpravy panelu se tím přepíšou.
+- Když máte v HA dvě připojení (ostrou a betu), má beta entity s předponou `ems2_beta_`. Pro její panel nahraďte
+  v souboru `.ems2_` za `.ems2_beta_`.
+
+</details>
+
+<details>
 <summary><b>Časté otázky</b></summary>
 
 **Musím mít spotový tarif?** Ne. EMS umí fixní tarif s VT/NT, dynamický tarif ČEZ s cenovými pásmy (je hotový jako šablona)

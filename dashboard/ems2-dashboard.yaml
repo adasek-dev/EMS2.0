@@ -1,0 +1,502 @@
+# EMS 2.0 – dashboard pro Home Assistant (jen entity a karty integrace EMS 2.0, nic dalšího se neinstaluje)
+#
+# Vložení: Nastavení → Ovládací panely → Přidat ovládací panel → Nový ovládací panel od začátku,
+# otevřít ho → tužka → ⋮ → Editor kódu (YAML) → smazat obsah, vložit celý tento soubor → Uložit.
+#
+# Části, které dům nemá (HDO, bojler, topení, elektroměr ČEZ, články baterie), se samy skryjí.
+# Připojení k betě má entity s předponou ems2_beta_ – pak v souboru nahraď „.ems2_“ za „.ems2_beta_“.
+title: EMS 2.0
+views:
+  # ── Přehled ─────────────────────────────────────────────────────────
+  - title: Přehled
+    path: prehled
+    icon: mdi:home-lightning-bolt
+    type: sections
+    max_columns: 3
+    badges:
+      - type: entity
+        entity: binary_sensor.ems2_spojeni
+        show_name: true
+        name: Server
+      - type: entity
+        entity: sensor.ems2_stav
+      - type: entity
+        entity: sensor.ems2_hdo_tarif
+        show_name: true
+        name: Tarif
+        visibility:
+          - condition: state
+            entity: sensor.ems2_hdo_tarif
+            state_not: unavailable
+      - type: entity
+        entity: binary_sensor.ems2_dop_negative_buy
+        color: green
+        show_name: true
+        show_state: false
+        name: Záporná cena nákupu
+        visibility:
+          - condition: state
+            entity: binary_sensor.ems2_dop_negative_buy
+            state: "on"
+      - type: entity
+        entity: binary_sensor.ems2_dop_negative_sell
+        color: red
+        show_name: true
+        show_state: false
+        name: Záporná výkupní cena
+        visibility:
+          - condition: state
+            entity: binary_sensor.ems2_dop_negative_sell
+            state: "on"
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Co dělá EMS teď
+            icon: mdi:robot
+          - type: tile
+            entity: sensor.ems2_rezim
+            name: Režim
+            color: primary
+            grid_options:
+              columns: full
+          - type: markdown
+            content: >-
+              {% set duvod = state_attr('sensor.ems2_rezim', 'reason') %}
+
+              {% set dalsi = state_attr('sensor.ems2_doporuceni', 'next_mode_name') %}
+
+              {% set kdy = state_attr('sensor.ems2_doporuceni', 'next_start') %}
+
+              {{ duvod or 'Server zatím neposlal zdůvodnění.' }}
+
+              {% if dalsi and kdy %}
+
+              **Potom:** {{ dalsi }} od {{ as_timestamp(kdy) | timestamp_custom('%H:%M') }}
+
+              {% endif %}
+            grid_options:
+              columns: full
+          - type: tile
+            entity: sensor.ems2_baterie_plan_w
+            name: Plán baterie
+          - type: tile
+            entity: sensor.ems2_cil_soc
+            name: Cíl SOC
+          - type: tile
+            entity: sensor.ems2_dalsi_nabijeni
+            name: Nabíjení ze sítě
+          - type: tile
+            entity: sensor.ems2_dalsi_prodej
+            name: Prodej z baterie
+      - type: grid
+        cards:
+          - type: heading
+            heading: Ceny
+            icon: mdi:cash
+          - type: tile
+            entity: sensor.ems2_cena_nakup
+            name: Nákup
+            color: red
+          - type: tile
+            entity: sensor.ems2_cena_prodej
+            name: Prodej
+            color: green
+          - type: tile
+            entity: sensor.ems2_cenova_hladina
+            name: Hladina
+          - type: tile
+            entity: binary_sensor.ems2_dop_good_time_for_appliances
+            name: Pustit spotřebiče?
+            color: green
+          - type: history-graph
+            hours_to_show: 24
+            entities:
+              - entity: sensor.ems2_cena_nakup
+                name: Nákup
+              - entity: sensor.ems2_cena_prodej
+                name: Prodej
+            grid_options:
+              columns: full
+      - type: grid
+        cards:
+          - type: heading
+            heading: Peníze
+            icon: mdi:piggy-bank
+          - type: tile
+            entity: sensor.ems2_naklady_dnes
+            name: Náklady dnes
+          - type: tile
+            entity: sensor.ems2_uspora_dnes
+            name: Úspora dnes
+            color: green
+          - type: tile
+            entity: sensor.ems2_plan_naklady_dnes
+            name: Plán dnes
+          - type: tile
+            entity: sensor.ems2_plan_naklady_zitra
+            name: Plán zítra
+          - type: tile
+            entity: sensor.ems2_vyuctovani
+            name: Odhad přeplatku
+            grid_options:
+              columns: full
+            visibility:
+              - condition: state
+                entity: sensor.ems2_vyuctovani
+                state_not: unavailable
+          - type: heading
+            heading: Slunce a spotřeba
+            icon: mdi:solar-power
+          - type: tile
+            entity: sensor.ems2_fve_zbytek_dne
+            name: FVE zbytek dne
+            color: amber
+          - type: tile
+            entity: sensor.ems2_fve_zitra
+            name: FVE zítra
+            color: amber
+          - type: tile
+            entity: sensor.ems2_spotreba_zbytek_dne
+            name: Dům zbytek dne
+          - type: tile
+            entity: sensor.ems2_spotreba_zitra
+            name: Dům zítra
+          - type: tile
+            entity: binary_sensor.ems2_dop_pv_surplus
+            name: Přebytek FVE
+            color: amber
+            grid_options:
+              columns: full
+
+  # ── Plán ────────────────────────────────────────────────────────────
+  - title: Plán
+    path: plan
+    icon: mdi:chart-timeline-variant
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Co EMS udělá
+            icon: mdi:chart-timeline-variant
+          - type: markdown
+            content: |-
+              {%- set slots = state_attr('sensor.ems2_plan', 'slots') or [] -%}
+              {%- set nazvy = {'self_use': 'běžný provoz', 'hold': 'šetřit baterii', 'charge': '🔌 nabíjet ze sítě', 'sell': '💰 prodej z baterie', 'pv_export': '☀️ FVE do sítě', 'no_export': 'nic do sítě'} -%}
+              {%- if slots %}
+              | Od | Režim | SOC na konci | Nákup |
+              | :-- | :-- | --: | --: |
+              {%- set ns = namespace(start=0) %}
+              {%- for s in slots %}
+              {%- if loop.last or slots[loop.index].mode != s.mode %}
+              {%- set blok = slots[ns.start:loop.index] %}
+              {%- set ceny = blok | map(attribute='buy') | reject('none') | list %}
+              | {{ as_timestamp(blok[0].t) | timestamp_custom('%-d. %-m. %H:%M') }} | {{ nazvy.get(s.mode, s.mode) }} | {{ (s.soc | round(0) | int) ~ ' %' if s.soc is not none else '–' }} | {{ '%.2f' | format(ceny | sum / ceny | count) if ceny else '–' }} |
+              {%- set ns.start = loop.index %}
+              {%- endif %}
+              {%- endfor %}
+              {%- else %}
+              Plán zatím není k dispozici.
+              {%- endif %}
+              {%- set chyba = state_attr('sensor.ems2_plan', 'last_error') %}
+              {%- if chyba %}
+
+              ⚠️ Poslední výpočet selhal: {{ chyba }}
+              {%- endif %}
+            grid_options:
+              columns: full
+          - type: tile
+            entity: sensor.ems2_plan
+            name: SOC na konci plánu
+          - type: tile
+            entity: button.ems2_prepocitat
+            name: Přepočítat plán
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.ems2_prepocitat
+      - type: grid
+        cards:
+          - type: heading
+            heading: Nejlevnější okna
+            icon: mdi:clock-check
+          - type: tile
+            entity: sensor.ems2_okno_levne_1h
+            name: 1 hodina
+          - type: tile
+            entity: sensor.ems2_okno_levne_2h
+            name: 2 hodiny
+          - type: tile
+            entity: sensor.ems2_okno_levne_3h
+            name: 3 hodiny
+          - type: tile
+            entity: sensor.ems2_hdo_prepnuti
+            name: Přepnutí HDO
+            visibility:
+              - condition: state
+                entity: sensor.ems2_hdo_prepnuti
+                state_not: unavailable
+          - type: markdown
+            content: >-
+              **Nízký tarif dnes:** {{ state_attr('sensor.ems2_hdo_tarif', 'nt_today') or '–' }}
+
+
+              **Zítra:** {{ state_attr('sensor.ems2_hdo_tarif', 'nt_tomorrow') or '–' }}
+            grid_options:
+              columns: full
+            visibility:
+              - condition: state
+                entity: sensor.ems2_hdo_tarif
+                state_not: unavailable
+          - type: heading
+            heading: Doporučení teď
+            icon: mdi:lightbulb-auto
+          - type: entities
+            state_color: true
+            entities:
+              - entity: binary_sensor.ems2_dop_cheap_now
+                name: Levná elektřina
+              - entity: binary_sensor.ems2_dop_expensive_now
+                name: Drahá elektřina
+              - entity: binary_sensor.ems2_dop_charge_from_grid
+                name: Nabíjet ze sítě
+              - entity: binary_sensor.ems2_dop_discharge_allowed
+                name: Baterie smí vybíjet
+              - entity: binary_sensor.ems2_dop_sell_from_battery
+                name: Prodávat z baterie
+              - entity: binary_sensor.ems2_dop_export_allowed
+                name: Dodávka do sítě povolena
+            grid_options:
+              columns: full
+
+  # ── Spotřebiče, bojler, topení ──────────────────────────────────────
+  - title: Spotřebiče
+    path: spotrebice
+    icon: mdi:washing-machine
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          # karta z integrace: najde sama všechny spotřebiče s plánem
+          - type: custom:ems2-appliances-card
+      - type: grid
+        visibility:
+          - condition: state
+            entity: sensor.ems2_bojler_cil
+            state_not: unavailable
+        cards:
+          - type: heading
+            heading: Bojler
+            icon: mdi:water-boiler
+          - type: tile
+            entity: sensor.ems2_bojler_cil
+            name: Cílová teplota
+          - type: tile
+            entity: sensor.ems2_bojler_vykon
+            name: Plánovaný výkon
+          - type: tile
+            entity: binary_sensor.ems2_dop_boiler_grid_now
+            name: Ohřev ze sítě teď
+          - type: tile
+            entity: binary_sensor.ems2_dop_boiler_pv_ok
+            name: Ohřev z FVE povolen
+      - type: grid
+        visibility:
+          - condition: state
+            entity: sensor.ems2_topeni_cil
+            state_not: unavailable
+        cards:
+          - type: heading
+            heading: Topení
+            icon: mdi:radiator
+          - type: tile
+            entity: sensor.ems2_topeni_cil
+            name: Cílová teplota
+          - type: tile
+            entity: sensor.ems2_topeni_vykon
+            name: Plánovaný výkon
+          - type: tile
+            entity: binary_sensor.ems2_dop_heat_now
+            name: Topit teď
+          - type: tile
+            entity: binary_sensor.ems2_dop_heat_preheat
+            name: Předtápět
+
+  # ── Elektroměr ČEZ (jen když je zapnuté stahování z PND) ────────────
+  - title: Měření
+    path: mereni
+    icon: mdi:meter-electric
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        visibility:
+          - condition: state
+            entity: sensor.ems2_pnd_stav
+            state_not: unavailable
+        cards:
+          - type: heading
+            heading: Elektroměr ČEZ
+            icon: mdi:meter-electric
+          - type: tile
+            entity: sensor.ems2_pnd_odber_vcera
+            name: Odběr poslední den
+          - type: tile
+            entity: sensor.ems2_pnd_dodavka_vcera
+            name: Dodávka poslední den
+          - type: tile
+            entity: sensor.ems2_pnd_odber_mesic
+            name: Odběr měsíc
+          - type: tile
+            entity: sensor.ems2_pnd_dodavka_mesic
+            name: Dodávka měsíc
+          - type: tile
+            entity: sensor.ems2_pnd_odber_obdobi
+            name: Odběr období
+          - type: tile
+            entity: sensor.ems2_pnd_dodavka_obdobi
+            name: Dodávka období
+          - type: tile
+            entity: sensor.ems2_pnd_rozdil_odberu
+            name: Rozdíl proti EMS
+          - type: tile
+            entity: sensor.ems2_pnd_stav
+            name: Stahování
+      - type: grid
+        visibility:
+          - condition: state
+            entity: sensor.ems2_pnd_stav
+            state: unavailable
+        cards:
+          - type: markdown
+            content: >-
+              Integrace nemá data z elektroměru ČEZ. Buď není zapnuté stahování v portálu EMS 2.0, nebo je potřeba integraci aktualizovat (aspoň na 2.0.44).
+            grid_options:
+              columns: full
+      - type: grid
+        column_span: 2
+        visibility:
+          - condition: state
+            entity: sensor.ems2_baterie_clanky
+            state_not: unavailable
+        cards:
+          # karta z integrace: monitor článků Solax T58
+          - type: custom:ems2-battery-card
+
+  # ── Nastavení (mění se přímo na serveru) ────────────────────────────
+  - title: Nastavení
+    path: nastaveni
+    icon: mdi:cog
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Řízení
+            icon: mdi:robot
+          - type: tile
+            entity: switch.ems2_ridi
+            name: EMS řídí
+            tap_action:
+              action: toggle
+              confirmation:
+                text: Opravdu přepnout řízení baterie přes EMS?
+            icon_tap_action:
+              action: toggle
+              confirmation:
+                text: Opravdu přepnout řízení baterie přes EMS?
+            grid_options:
+              columns: full
+            visibility:
+              - condition: state
+                entity: switch.ems2_ridi
+                state_not: unavailable
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: switch.ems2_smart_control
+                name: Chytré řízení
+              - entity: switch.ems2_telegram_notify
+                name: Upozornění do Telegramu
+              - entity: select.ems2_vytapeni
+                name: Vytápění
+            grid_options:
+              columns: full
+          - type: entities
+            title: Ruční řízení
+            show_header_toggle: false
+            entities:
+              - entity: select.ems2_rucni_rezim
+                name: Režim
+              - entity: number.ems2_manual_power_w
+                name: Výkon
+              - entity: number.ems2_manual_soc
+                name: Nabíjet / prodávat do
+            grid_options:
+              columns: full
+            visibility:
+              - condition: state
+                entity: switch.ems2_smart_control
+                state: "off"
+      - type: grid
+        cards:
+          - type: heading
+            heading: Nabíjení a prodej
+            icon: mdi:battery-charging
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: switch.ems2_allow_pv_sell
+                name: Prodávat přebytek FVE
+              - entity: switch.ems2_allow_battery_sell
+                name: Prodávat z baterie
+              - entity: switch.ems2_arb_on
+                name: Nabíjet ze sítě kvůli prodeji
+              - entity: number.ems2_arb_min_profit
+                name: Min. zisk arbitráže
+              - entity: switch.ems2_vt_battery_first
+                name: Ve VT vždy z baterie
+              - entity: switch.ems2_vt_charge_on
+                name: Nabíjet na drahé hodiny
+              - entity: number.ems2_vt_charge_min_gain
+                name: Min. zisk na drahé hodiny
+              - entity: switch.ems2_grid_charge_vt_only
+                name: Nabíjet ze sítě jen na VT
+              - entity: number.ems2_grid_charge_max_soc
+                name: Strop nabíjení ze sítě
+            grid_options:
+              columns: full
+      - type: grid
+        cards:
+          - type: heading
+            heading: Ochrana a balancing
+            icon: mdi:shield-home
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: switch.ems2_outage_protection
+                name: Ochrana před výpadkem
+              - entity: select.ems2_ochrana_uroven
+                name: Od úrovně výstrahy
+              - entity: number.ems2_outage_target_soc
+                name: Nabít na
+              - entity: number.ems2_outage_hold_soc
+                name: Držet aspoň
+              - entity: number.ems2_outage_lookahead_h
+                name: Připravit předem
+              - type: divider
+              - entity: switch.ems2_balancing
+                name: Balancing
+              - entity: number.ems2_balancing_interval_days
+                name: Balancing každých
+              - entity: switch.ems2_force_balance
+                name: Vynutit balancing teď
+            grid_options:
+              columns: full
