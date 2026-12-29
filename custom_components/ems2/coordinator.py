@@ -27,7 +27,7 @@ from .const import (ACCOUNTING_INTERVAL_S, CONF_MODE8_GRID, CELLS_INTERVAL_S, BU
                     TELEMETRY_DEFAULTS, UPDATE_INTERVAL_S)
 from . import heating, switching
 from .heating import HeatingControl
-from .solax import SolaxAdapter, SolaxEntities, chosen_soc_max, safe_mode
+from .solax import MODE1_AUTOREPEAT_S, SolaxAdapter, SolaxEntities, chosen_soc_max, safe_mode
 from .telemetry import appl_series, build_sample, cell_snapshot, heat_history_points, history_points, sensor_values
 
 _LOGGER = logging.getLogger(__name__)
@@ -62,6 +62,7 @@ class Ems2Coordinator(DataUpdateCoordinator[dict]):
         self.pnd: dict = {}
         self.applied: dict = {"mode": None, "reason": "zatím nic", "controlling": False}
         self._controlling = False
+        self._release_since: float | None = None   # konec řízení: od kdy pouštíme střídač do běžného provozu
         self.heating = HeatingControl()
         self._dev_last: dict = {}
         self.boiler_ctl = HeatingControl()
@@ -363,9 +364,17 @@ class Ems2Coordinator(DataUpdateCoordinator[dict]):
             except Exception as e:      # jedna chyba nesmí zastavit zbytek sekvence
                 _LOGGER.warning("EMS 2.0: %s.%s %s selhalo: %s", domain, service, data.get("entity_id"), e)
                 error = f"{data.get('entity_id')} {data.get('option', data.get('value', ''))}: {e}"[:200]
+                self.adapter.failed = True          # povel se ztratil → v dalším cyklu celý znovu
         if calls:
             _LOGGER.info("EMS 2.0: %s (%s) – %d volání", label, reason, len(calls))
-        self._controlling = server_control
+        # konec řízení: pustit střídač, až když HA potvrdí běžný provoz (ztracený povel se opakuje); nejdéle 15 min –
+        # pak doplňku stejně vyprší opakování a do střídače, který neřídíme, už nesahat
+        if server_control:
+            self._release_since = None
+        elif self._release_since is None:
+            self._release_since = time.monotonic()
+        self._controlling = server_control or (not self.adapter.settled
+                                               and time.monotonic() - self._release_since < MODE1_AUTOREPEAT_S)
         self.applied = {"mode": label, "reason": reason, "controlling": server_control, "grid_w": grid_w, "slot": slot,
                         "error": error or (self.applied.get("error") if not calls else None)}
 

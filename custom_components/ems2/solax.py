@@ -15,7 +15,8 @@ Zkušebně (mode8_grid): charge a sell přes Mode 8/9 „Enabled Grid Control“
 (+ dodávka, − odběr) místo Mode 1.
 Pojistky: autorepeat 900 s a watchdog (≤ 60 s zbývá → znovu Trigger), přechod Mode 8 → Mode 1
 bez zrušení prodeje (v3.19), výpadek čtení („unknown“ select) přečká bez vypnutí řízení a pak povel
-pošle celý znovu, reset zaseknutí v (R) módu po 2 min.
+pošle celý znovu, reset zaseknutí v (R) módu po 2 min. Ztracený povel (volání služby selhalo, nebo select v HA
+neodpovídá tomu, co jsme poslali) se pošle znovu hned v dalším cyklu, po minutě pokusů už jen jednou za minutu.
 """
 from __future__ import annotations
 
@@ -33,6 +34,8 @@ WATCHDOG_S = 60
 STUCK_AFTER_S = 120
 STUCK_COOLDOWN_S = 300
 TARGET_DELTA_W = 300
+RETRY_FAST = 12              # ztracený povel: první minutu znovu v každém cyklu (5 s)…
+RETRY_SLOW_S = 60            # …a pak jednou za minutu (trvalá chyba nesmí střídač zahltit)
 
 MODE8_SUBMODE = {"hold": "Enabled No Discharge", "pv_export": "Enabled Feedin Priority",
                  "no_export": "Negative Injection Price"}
@@ -99,6 +102,10 @@ class SolaxAdapter:
     last_stuck_reset: float = -1e9
     applied_mode: str | None = None
     target_soc_saved: float | None = None     # původní cílový SOC (vrátí se po nabíjení na vyšší strop)
+    failed: bool = False                      # některé volání posledního povelu selhalo → poslat znovu
+    tries: int = 0
+    next_try: float = -1e9
+    settled: bool = False                     # povel je potvrzený: nic neselhalo, stav v HA sedí, není co posílat
 
     def _num_state(self, get_state: GetState, e: str, default: float = 0.0) -> float:
         s, _ = get_state(e)
@@ -111,6 +118,19 @@ class SolaxAdapter:
         self.last_main = self.last_modbus = self.last_slot = None
         self.last_target = None
         self.last_push = None
+
+    def _lost(self, main_state: str, now: float) -> bool:
+        """Ztratil se poslední povel? True = teď ho poslat celý znovu (doplněk by jinak až 15 min opakoval starý)."""
+        if not self.failed and (self.last_main is None or main_state == self.last_main):
+            self.tries, self.next_try = 0, -1e9
+            return False
+        if now < self.next_try:
+            return False
+        self.tries += 1
+        self.next_try = now + RETRY_SLOW_S if self.tries >= RETRY_FAST else -1e9
+        self.failed = False
+        self.reset()
+        return True
 
     def _target_soc_calls(self, mode: str, soc_max: float | None, get_state: GetState) -> list[Call]:
         """Nabíjení na vyšší strop (balancing, ochrana, strop 100 %) než cílový SOC dálkového řízení:
@@ -125,8 +145,9 @@ class SolaxAdapter:
                 self.target_soc_saved = cur
             return [_num(self.ent.target_soc, min(100.0, float(soc_max)))]
         if mode != "charge" and self.target_soc_saved is not None:
-            back, self.target_soc_saved = self.target_soc_saved, None
-            return [_num(self.ent.target_soc, back)] if abs(cur - back) > 0.5 else []
+            if abs(cur - self.target_soc_saved) > 0.5:
+                return [_num(self.ent.target_soc, self.target_soc_saved)]     # zapomenout až po potvrzení ze stavu
+            self.target_soc_saved = None
         return []
 
     def calls_for(self, mode: str, grid_w: int | None, slot: str, get_state: GetState,
@@ -135,6 +156,7 @@ class SolaxAdapter:
         soc_max = strop nabíjení z povelu (kvůli cílovému SOC dálkového řízení)."""
         now = now if now is not None else time.monotonic()
         e = self.ent
+        self.settled = False
         out: list[Call] = self._target_soc_calls(mode, soc_max, get_state)
         if out:
             self.last_target = None         # nový cílový SOC platí až po triggeru → Mode 1 odeslat znovu
@@ -145,6 +167,7 @@ class SolaxAdapter:
             # povel (remotecontrol_duration 20 s); po obnovení čtení se povel pošle celý znovu
             self.reset()
             return []
+        lost = self._lost(main_state, now)
 
         grid8 = self.mode8_grid and mode in ("charge", "sell")
         use_mode8 = mode in MODE8_SUBMODE or grid8
@@ -190,7 +213,7 @@ class SolaxAdapter:
         if not self.mode8_active and ha_mode8 not in (None, "Disabled", "unknown", "unavailable"):
             self.mode8_active, self.mode8_submode = True, str(ha_mode8)     # po restartu HA běží Mode 8 dál
         if use_mode8:
-            changed = self.mode8_submode != submode or (ha_mode8 not in (None, submode))
+            changed = lost or self.mode8_submode != submode or (ha_mode8 not in (None, submode))
             if grid8 and (self.last_push is None or abs(push - self.last_push) >= TARGET_DELTA_W or self.last_slot != slot):
                 changed = True                    # nový cíl na elektroměru (nebo nová čtvrthodina) → poslat znovu
             watchdog = self.mode8_active and not changed and remaining <= WATCHDOG_S
@@ -256,7 +279,9 @@ class SolaxAdapter:
         except (TypeError, ValueError):
             pass
         self.applied_mode = mode
-        return self._present(out, get_state)
+        out = self._present(out, get_state)
+        self.settled = not out and not self.failed and main_state == self.last_main
+        return out
 
     def _present(self, calls: list[Call], get_state: GetState) -> list[Call]:
         opt = set(self.ent.optional())
