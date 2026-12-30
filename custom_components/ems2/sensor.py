@@ -34,6 +34,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
         AdviceTime(c, "dalsi_prodej", "Další prodej z baterie", ("block", "next_sell"), "mdi:cash-clock"),
         AdviceEnergy(c, "fve_zbytek_dne", "FVE zbytek dne", ("today_rest", "pv_kwh"), "mdi:solar-power"),
         AdviceEnergy(c, "fve_zitra", "FVE zítra", ("tomorrow", "pv_kwh"), "mdi:solar-power"),
+        AdviceEnergy(c, "spotreba_dnes", "Spotřeba dnes", ("today", "load_done_kwh"), "mdi:home-lightning-bolt",
+                     SensorStateClass.TOTAL_INCREASING),
+        AdviceEnergy(c, "spotreba_dnes_odhad", "Spotřeba dnes – odhad", ("today", "load_kwh"), "mdi:home-lightning-bolt"),
         AdviceEnergy(c, "spotreba_zbytek_dne", "Spotřeba zbytek dne", ("today_rest", "load_kwh"), "mdi:home-lightning-bolt"),
         AdviceEnergy(c, "spotreba_zitra", "Spotřeba zítra", ("tomorrow", "load_kwh"), "mdi:home-lightning-bolt"),
         BoilerOut(c, "bojler_cil", "Bojler: cílová teplota", "target_c", "°C", SensorDeviceClass.TEMPERATURE),
@@ -136,7 +139,8 @@ class PlanCost(Ems2Entity, SensorEntity):
     _attr_suggested_display_precision = 2
 
     def __init__(self, c, day):
-        name = "Plán – náklady dnes" if day == "today" else "Plán – náklady zítra"
+        # plán začíná aktuální čtvrthodinou, za dnešek tedy jen zbytek dne (klíč zůstal kvůli ID entity)
+        name = "Plán – náklady zbytek dne" if day == "today" else "Plán – náklady zítra"
         super().__init__(c, f"plan_naklady_{'dnes' if day == 'today' else 'zitra'}", name, "mdi:cash-clock")
         self._day = day
 
@@ -318,9 +322,10 @@ class AdviceEnergy(_Advice):
     _attr_device_class = SensorDeviceClass.ENERGY
     _attr_suggested_display_precision = 1
 
-    def __init__(self, c, key, name, spec, icon):
+    def __init__(self, c, key, name, spec, icon, state_class=None):
         super().__init__(c, key, name, icon)
         self._spec = spec
+        self._attr_state_class = state_class            # jen u naměřené spotřeby – předpověď do statistik energie nepatří
 
     @property
     def native_value(self):

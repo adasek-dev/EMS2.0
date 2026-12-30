@@ -132,7 +132,7 @@ views:
             color: green
           - type: tile
             entity: sensor.ems2_plan_naklady_dnes
-            name: Plán dnes
+            name: Plán zbytek dne
           - type: tile
             entity: sensor.ems2_plan_naklady_zitra
             name: Plán zítra
@@ -156,6 +156,12 @@ views:
             entity: sensor.ems2_fve_zitra
             name: FVE zítra
             color: amber
+          - type: tile
+            entity: sensor.ems2_spotreba_dnes
+            name: Dům dnes
+          - type: tile
+            entity: sensor.ems2_spotreba_dnes_odhad
+            name: Dům dnes – odhad
           - type: tile
             entity: sensor.ems2_spotreba_zbytek_dne
             name: Dům zbytek dne

@@ -133,7 +133,7 @@ ale **střídače se nedotkne**. Řízení pak zapnete jedním přepínačem *EM
 
 | Systém | Jak |
 | --- | --- |
-| <img src="https://raw.githubusercontent.com/adasek-dev/EMS2.0/main/images/homeassistant.svg" width="28"> **Home Assistant** | tato integrace – měření, povely a 66 entit s plánem, cenami a doporučením |
+| <img src="https://raw.githubusercontent.com/adasek-dev/EMS2.0/main/images/homeassistant.svg" width="28"> **Home Assistant** | tato integrace – měření, povely a 68 entit s plánem, cenami a doporučením |
 | <img src="https://raw.githubusercontent.com/adasek-dev/EMS2.0/main/images/solax-x.png" width="28"> **SolaX** (hybridní střídače Gen4) | řízení přes integraci [SolaX Inverter Modbus](https://github.com/wills106/homeassistant-solax-modbus) |
 | 🔌 **Jakýkoli jiný střídač** | režim *Jen data a doporučení*: EMS nic neřídí, vy řídíte automatizacemi podle jeho doporučení |
 | <img src="https://raw.githubusercontent.com/adasek-dev/EMS2.0/main/images/nodered.svg" width="28"> **Node-RED** | hotové flow (i přímo přes Modbus, bez HA) – v portálu v *Návodech* |
@@ -160,12 +160,14 @@ ale **střídače se nedotkne**. Řízení pak zapnete jedním přepínačem *EM
 | `sensor.ems2_naklady_dnes`, `sensor.ems2_uspora_dnes`, `sensor.ems2_vyuctovani` | náklady, úspora, odhad vyúčtování |
 | `sensor.ems2_doporuceni`, `sensor.ems2_cenova_hladina`, `sensor.ems2_cil_soc` | doporučený režim, levno/draho, cíl baterie |
 | `sensor.ems2_okno_levne_1h` … `_3h` | kdy začíná nejlevnější souvislé okno |
-| `sensor.ems2_fve_zbytek_dne`, `…_fve_zitra`, `…_spotreba_zitra` | předpověď výroby a spotřeby |
+| `sensor.ems2_plan_naklady_dnes`, `sensor.ems2_plan_naklady_zitra` | náklady podle plánu: zbytek dneška a zítřek |
+| `sensor.ems2_fve_zbytek_dne`, `…_fve_zitra`, `…_spotreba_zbytek_dne`, `…_spotreba_zitra` | předpověď výroby a spotřeby |
+| `sensor.ems2_spotreba_dnes`, `sensor.ems2_spotreba_dnes_odhad` | spotřeba naměřená od půlnoci; odhad za celý den (naměřeno + předpověď zbytku) |
 | `binary_sensor.ems2_dop_cheap_now`, `…_pv_surplus`, `…_good_time_for_appliances` … | příznaky pro automatizace (pračka, bojler, auto) |
 | `switch.ems2_balancing`, `…_allow_battery_sell`, `…_outage_protection` … | nastavení serveru přímo z HA |
 | `button.ems2_prepocitat` | přepočítat plán hned |
 
-Služby: `ems2.set_tariff`, `ems2.replan`. Všech 66 entit je popsaných v portálu v *Návodech → Entity v HA*.
+Služby: `ems2.set_tariff`, `ems2.replan`. Všech 68 entit je popsaných v portálu v *Návodech → Entity v HA*.
 
 </details>
 
