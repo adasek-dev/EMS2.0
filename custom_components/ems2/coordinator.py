@@ -500,7 +500,7 @@ class Ems2Coordinator(DataUpdateCoordinator[dict]):
                 "plan": self.plan, "accounting": self.accounting, "connected": self.connected,
                 "last_error": self.last_error, "buffered": len(self.buffer), "events_ok": self.events_ok,
                 "events_error": self.events_error,
-                "advice": (self.command or {}).get("advice"), "advice_only": self.advice_only,
+                "advice": (self.command or {}).get("advice"), "outage": (self.command or {}).get("outage"), "advice_only": self.advice_only,
                 "billing": self.billing, "pnd": self.pnd}
 
     # ── zápisy z entit ───────────────────────────────────────────

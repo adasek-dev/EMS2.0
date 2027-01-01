@@ -489,6 +489,10 @@ views:
             entities:
               - entity: switch.ems2_outage_protection
                 name: Ochrana před výpadkem
+              - entity: sensor.ems2_ochrana_stav
+                name: Stav ochrany
+              - entity: sensor.ems2_vystraha_chmu
+                name: Výstraha ČHMÚ
               - entity: select.ems2_ochrana_uroven
                 name: Od úrovně výstrahy
               - entity: number.ems2_outage_target_soc

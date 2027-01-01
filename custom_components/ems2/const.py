@@ -113,6 +113,8 @@ NUMBER_SETTINGS = {
 MANUAL_MODES = {"běžný provoz": "self_use", "šetřit baterii": "hold", "nabíjet ze sítě": "charge",
                 "prodej z baterie": "sell", "FVE do sítě": "pv_export", "nic do sítě": "no_export"}
 OUTAGE_LEVELS = {"žlutá": 2, "oranžová": 3, "červená": 4}
+# stav ochrany na serveru → text senzoru
+OUTAGE_STATES = {"off": "vypnutá", "no_area": "chybí oblast", "error": "nehlídá", "watch": "hlídá", "active": "chrání"}
 
 # vytápění: název v HA → hodnota na serveru
 HEATING_MODES = {

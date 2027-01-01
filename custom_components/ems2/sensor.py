@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import MODE_NAMES, PRICE_LEVELS, STATE_NAMES
+from .const import MODE_NAMES, OUTAGE_LEVELS, OUTAGE_STATES, PRICE_LEVELS, STATE_NAMES
 from .entity import Ems2Entity, track_jobs
 
 
@@ -19,6 +19,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
         PlanCost(c, "tomorrow"), Accounting(c, "cost_kc", "naklady_dnes", "Náklady dnes"),
         Accounting(c, "savings_kc", "uspora_dnes", "Úspora dnes"), BatteryTarget(c),
         HdoTariff(c), HdoNextSwitch(c),
+        OutageWarning(c), OutageState(c),
         Advice(c), PriceLevel(c), AdviceSocTarget(c), Billing(c),
         PndEnergy(c, "pnd_odber_vcera", "Elektroměr ČEZ: odběr za poslední den", ("last_day", "import_kwh"), "mdi:transmission-tower-import"),
         PndEnergy(c, "pnd_dodavka_vcera", "Elektroměr ČEZ: dodávka za poslední den", ("last_day", "export_kwh"), "mdi:transmission-tower-export"),
@@ -259,6 +260,62 @@ class Advice(_Advice):
                 "effective_price": n.get("effective_price"), "pv_surplus_w": n.get("pv_surplus_w"),
                 "next_mode": nx.get("mode"), "next_mode_name": nx.get("mode_name"), "next_start": nx.get("start"),
                 "flags": self.adv.get("flags"), "advice_only": self.d.get("advice_only")}
+
+
+class _Outage(Ems2Entity, SensorEntity):
+    """Výstrahy ČHMÚ a ochrana před výpadkem (počítá server, chodí v povelu)."""
+    _attr_device_class = SensorDeviceClass.ENUM
+
+    @property
+    def out(self) -> dict:
+        return self.d.get("outage") or {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self.out)
+
+
+class OutageWarning(_Outage):
+    """Nejvyšší výstraha ČHMÚ, která teď platí nebo je vyhlášená pro oblast domu."""
+    _attr_options = ["žádná", *OUTAGE_LEVELS]
+
+    def __init__(self, c):
+        super().__init__(c, "vystraha_chmu", "Výstraha ČHMÚ", "mdi:weather-lightning")
+
+    @property
+    def available(self) -> bool:
+        # bez oblasti nebo čerstvých dat se neví, jestli výstraha platí – „žádná“ by byla nepravda
+        return super().available and bool(self.out.get("area")) and (bool(self.out.get("data_ok")) or self.out.get("level") != "žádná")
+
+    @property
+    def native_value(self):
+        v = self.out.get("level")
+        return v if v in self._attr_options else None
+
+    @property
+    def extra_state_attributes(self):
+        ws = self.out.get("warnings") or []
+        w = next((x for x in ws if x.get("level") == self.out.get("level")), {})
+        return {"event": w.get("event"), "onset": w.get("onset"), "expires": w.get("expires"), "area": self.out.get("area"),
+                "fetched_at": self.out.get("fetched_at"), "warnings": ws}
+
+
+class OutageState(_Outage):
+    """Co ochrana před výpadkem právě dělá."""
+    _attr_options = list(OUTAGE_STATES.values())
+
+    def __init__(self, c):
+        super().__init__(c, "ochrana_stav", "Ochrana před výpadkem – stav", "mdi:shield-check")
+
+    @property
+    def native_value(self):
+        return OUTAGE_STATES.get(self.out.get("state"))
+
+    @property
+    def extra_state_attributes(self):
+        o = self.out
+        return {"area": o.get("area"), "fetched_at": o.get("fetched_at"), "protect_from": o.get("protect_from"),
+                "protect_until": o.get("protect_until"), "target_soc": o.get("target_soc"), "hold_soc": o.get("hold_soc")}
 
 
 class PriceLevel(_Advice):
